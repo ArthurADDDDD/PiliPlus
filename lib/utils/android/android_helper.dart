@@ -81,6 +81,32 @@ abstract final class PiliAndroidHelper {
     } catch (_) {}
   }
 
+  /// Starts/updates the download foreground service so transfers keep
+  /// running when the screen locks or the app is backgrounded.
+  ///
+  /// Must be invoked while the app is in the foreground (Android 12+ forbids
+  /// starting a foreground service from the background); failures are
+  /// swallowed since downloads still work without it.
+  static Future<void> startDownloadService({
+    required String title,
+    required String text,
+    required int progress,
+  }) async {
+    try {
+      await _channel.invokeMethod('startDownloadService', {
+        'title': title,
+        'text': text,
+        'progress': progress,
+      });
+    } catch (_) {}
+  }
+
+  static Future<void> stopDownloadService() async {
+    try {
+      await _channel.invokeMethod('stopDownloadService');
+    } catch (_) {}
+  }
+
   static Future<void> setPowerSaveRefreshRate(bool enabled) async {
     try {
       await _channel.invokeMethod('setPowerSaveRefreshRate', enabled);

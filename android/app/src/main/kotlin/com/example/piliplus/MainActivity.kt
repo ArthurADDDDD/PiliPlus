@@ -65,6 +65,20 @@ class MainActivity : AudioServiceActivity() {
                     AndroidHelper.setAppIcon((call.arguments as? Boolean) ?: true)
                     result.success(null)
                 }
+                "startDownloadService" -> {
+                    val args = call.arguments as? Map<*, *>
+                    DownloadForegroundService.start(
+                        this,
+                        (args?.get("title") as? String) ?: "正在缓存",
+                        (args?.get("text") as? String) ?: "",
+                        (args?.get("progress") as? Int) ?: -1,
+                    )
+                    result.success(null)
+                }
+                "stopDownloadService" -> {
+                    DownloadForegroundService.stop(this)
+                    result.success(null)
+                }
                 else -> result.notImplemented()
             }
         }

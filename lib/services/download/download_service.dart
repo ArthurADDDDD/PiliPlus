@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'dart:convert' show jsonDecode, jsonEncode;
-import 'dart:io' show Directory, File;
+import 'dart:io' show Directory, File, Platform;
 
 import 'package:PiliPlus/grpc/dm.dart';
 import 'package:PiliPlus/http/download.dart';
@@ -16,12 +16,15 @@ import 'package:PiliPlus/models_new/video/video_detail/episode.dart' as ugc;
 import 'package:PiliPlus/models_new/video/video_detail/page.dart';
 import 'package:PiliPlus/pages/danmaku/controller.dart';
 import 'package:PiliPlus/services/download/download_manager.dart';
+import 'package:PiliPlus/utils/android/android_helper.dart';
 import 'package:PiliPlus/utils/cache_manager.dart';
 import 'package:PiliPlus/utils/extension/file_ext.dart';
 import 'package:PiliPlus/utils/extension/string_ext.dart';
 import 'package:PiliPlus/utils/id_utils.dart';
 import 'package:PiliPlus/utils/path_utils.dart';
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:path/path.dart' as path;
@@ -29,11 +32,22 @@ import 'package:synchronized/synchronized.dart';
 
 // ref https://github.com/10miaomiao/bilimiao2/blob/master/bilimiao-download/src/main/java/cn/a10miaomiao/bilimiao/download/DownloadService.kt
 
-class DownloadService extends GetxService {
+class DownloadService extends GetxService with WidgetsBindingObserver {
   static const _entryFile = 'entry.json';
   static const _indexFile = 'index.json';
 
   final _lock = Lock();
+
+  StreamSubscription<List<ConnectivityResult>>? _connectivitySub;
+
+  /// Statuses that mean "the transfer died on its own", as opposed to the
+  /// user deliberately pausing it. Only these are auto-resumed.
+  static const _resumableFailures = {
+    DownloadStatus.failDownload,
+    DownloadStatus.failDownloadAudio,
+    DownloadStatus.failPlayUrl,
+    DownloadStatus.failDanmaku,
+  };
 
   final flagNotifier = SetNotifier();
   final waitDownloadQueue = RxList<BiliDownloadEntryInfo>();
@@ -48,6 +62,7 @@ class DownloadService extends GetxService {
         ..value!.status = status
         ..refresh();
     }
+    _syncForegroundService();
   }
 
   DownloadManager? _downloadManager;
@@ -59,6 +74,107 @@ class DownloadService extends GetxService {
   void onInit() {
     super.onInit();
     initDownloadList();
+    // Android freezes the process when the app is backgrounded / the screen
+    // locks, which drops the in-flight sockets. DownloadManager resumes what
+    // it can on its own, but once its retry budget is spent the entry is left
+    // failed. Re-arm it as soon as the app is usable again (foreground) or
+    // the network is back, so an interrupted download continues instead of
+    // silently sitting there failed.
+    WidgetsBinding.instance.addObserver(this);
+    // skip(1): the stream replays the current state on subscribe (see
+    // Request._watchConnectivity), which isn't a reconnect event.
+    _connectivitySub = Connectivity().onConnectivityChanged.skip(1).listen((
+      results,
+    ) {
+      final hasNetwork =
+          results.isNotEmpty &&
+          !results.every((r) => r == ConnectivityResult.none);
+      if (hasNetwork) {
+        resumeInterruptedDownload();
+      }
+    });
+  }
+
+  @override
+  void onClose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _connectivitySub?.cancel();
+    _connectivitySub = null;
+    if (Platform.isAndroid && _fgsRunning) {
+      _fgsRunning = false;
+      PiliAndroidHelper.stopDownloadService();
+    }
+    super.onClose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      resumeInterruptedDownload();
+    }
+  }
+
+  bool _fgsRunning = false;
+  int _fgsLastPercent = -1;
+  int _fgsLastPushMs = 0;
+
+  /// Mirrors the queue state onto the Android foreground service: running
+  /// while something is actually transferring, stopped otherwise (so no
+  /// stale notification and no needless wakelock once downloads finish).
+  ///
+  /// Notification updates are throttled to ~1/s and to actual percentage
+  /// changes; the platform channel is not worth crossing more often.
+  void _syncForegroundService() {
+    if (!Platform.isAndroid) return;
+    final entry = curDownload.value;
+    final active =
+        entry != null && !entry.isCompleted && entry.status.isDownloading;
+
+    if (!active) {
+      if (_fgsRunning) {
+        _fgsRunning = false;
+        _fgsLastPercent = -1;
+        PiliAndroidHelper.stopDownloadService();
+      }
+      return;
+    }
+
+    final total = entry.totalBytes;
+    final percent = total > 0
+        ? ((entry.downloadedBytes / total) * 100).clamp(0, 100).toInt()
+        : -1;
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    if (_fgsRunning &&
+        percent == _fgsLastPercent &&
+        nowMs - _fgsLastPushMs < 1000) {
+      return;
+    }
+    _fgsRunning = true;
+    _fgsLastPercent = percent;
+    _fgsLastPushMs = nowMs;
+    PiliAndroidHelper.startDownloadService(
+      title: entry.title,
+      text: percent >= 0
+          ? '${entry.status.message} $percent%'
+          : entry.status.message,
+      progress: percent,
+    );
+  }
+
+  /// Restarts the current download if it died from an interruption rather
+  /// than being paused by the user or finished. Safe to call spuriously.
+  void resumeInterruptedDownload() {
+    final entry = curDownload.value;
+    // Only revive the task that was already running. Deliberately does not
+    // kick off queued-but-never-started entries: the user opting to download
+    // later shouldn't turn into a surprise transfer every time the app comes
+    // back to the foreground.
+    if (entry == null ||
+        entry.isCompleted ||
+        !_resumableFailures.contains(entry.status)) {
+      return;
+    }
+    startDownload(entry);
   }
 
   void initDownloadList() {
@@ -454,6 +570,7 @@ class DownloadService extends GetxService {
         ..downloadedBytes = progress
         ..status = DownloadStatus.downloading;
       curDownload.refresh();
+      _syncForegroundService();
     }
   }
 
@@ -512,6 +629,11 @@ class DownloadService extends GetxService {
     _downloadManager = null;
     _audioDownloadManager = null;
     nextDownload();
+    if (waitDownloadQueue.isEmpty) {
+      // Nothing left to transfer: drop the foreground notification instead
+      // of leaving a stale "正在缓存" pinned in the shade.
+      _syncForegroundService();
+    }
   }
 
   void nextDownload() {
@@ -588,6 +710,9 @@ class DownloadService extends GetxService {
     }
     if (downloadNext) {
       nextDownload();
+    }
+    if (waitDownloadQueue.isEmpty) {
+      _syncForegroundService();
     }
   }
 }
