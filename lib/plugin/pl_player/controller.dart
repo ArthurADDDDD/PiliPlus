@@ -316,6 +316,26 @@ class PlPlayerController with BlockConfigMixin {
     }
   }
 
+  /// Keeps the native PiP window's play/pause button in sync with the real
+  /// player state.
+  ///
+  /// Driven straight off the player's `playing` stream rather than only
+  /// through the audio handler: that path bails out when background play is
+  /// disabled or no media item has been registered yet, and since the state
+  /// doesn't change again during steady playback the PiP button was left
+  /// showing a stale (inverted) icon.
+  void _syncPipActions(bool playing) {
+    if (!Platform.isAndroid) return;
+    if (!AndroidHelper.isPipMode && !_isAutoEnterPip) return;
+    try {
+      AndroidHelper.updatePipActions(
+        ui.PlatformDispatcher.instance.engineId!,
+        isLive,
+        playing,
+      );
+    } catch (_) {}
+  }
+
   void _enableAutoEnterPip() {
     if (Platform.isAndroid &&
         autoPiP &&
@@ -1048,6 +1068,7 @@ class PlPlayerController with BlockConfigMixin {
           _disableAutoEnterPip();
           playerStatus.value = .paused;
         }
+        _syncPipActions(playing);
 
         videoPlayerServiceHandler?.onStatusChange(
           playerStatus.value,

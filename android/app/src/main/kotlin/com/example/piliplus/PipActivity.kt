@@ -100,6 +100,8 @@ class PipActivity : Activity(), TextureView.SurfaceTextureListener {
     private var expanded = false
     private var closedNotified = false
     private var isStopped = false
+    /** 已离开 PiP 但尚未判定是「展开」还是「关闭」。 */
+    private var awaitingExitClassification = false
     private var pendingExpand: Runnable? = null
     private val mainHandler = Handler(Looper.getMainLooper())
 
@@ -190,24 +192,49 @@ class PipActivity : Activity(), TextureView.SurfaceTextureListener {
             // 离开 PiP 有两种情况：
             //   展开（点全屏）→ Activity 保持前台 resumed，onStop 不会触发；
             //   关闭（拖到 X）→ Activity 被 finish，onStop/onDestroy 触发。
-            // 策略：延迟判展开；若期间 onStop 先到（关闭），则取消展开并直接走关闭。
+            // 策略：以生命周期回调为准 —— 展开会 onResume，关闭会 onStop。
+            // 定时器只作为两者都不触发时的兜底（某些版本 PiP 期间已是
+            // resumed，不会再补一次 onResume）。
+            //
+            // 之前仅靠 260ms 定时器判定：onStop 稍晚到达（系统繁忙时很常见）
+            // 就会把「拖走关闭」误判成「展开」，于是跳转视频页并自动播放
+            // —— 这正是暂停状态下关掉 PiP 后视频在后台偷偷播放的原因。
+            awaitingExitClassification = true
             pendingExpand = Runnable {
                 if (!expanded && !closedNotified && !isStopped && !isFinishing) {
-                    android.util.Log.i("PipShellNative", "detected EXPAND")
-                    expanded = true
-                    notifyDart("PipShell.expanded", null)
-                    finish()
-                    @Suppress("DEPRECATION")
-                    overridePendingTransition(0, 0)
+                    declareExpand("timeout-fallback")
                 }
             }
-            mainHandler.postDelayed(pendingExpand!!, 260)
+            mainHandler.postDelayed(pendingExpand!!, 500)
         }
+    }
+
+    /** 确认是「展开」而非「关闭」：切回全屏并通知 Dart。 */
+    private fun declareExpand(reason: String) {
+        if (expanded || closedNotified) return
+        awaitingExitClassification = false
+        pendingExpand?.let { mainHandler.removeCallbacks(it) }
+        pendingExpand = null
+        android.util.Log.i("PipShellNative", "detected EXPAND ($reason)")
+        expanded = true
+        notifyDart("PipShell.expanded", null)
+        finish()
+        @Suppress("DEPRECATION")
+        overridePendingTransition(0, 0)
     }
 
     override fun onStart() {
         super.onStart()
         isStopped = false
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // 退出 PiP 后还能走到 onResume，只可能是用户点了展开：关闭路径永远
+        // 不会重新 resume，只会 onStop -> onDestroy。这是比定时器可靠的信号。
+        if (awaitingExitClassification && !expanded && !closedNotified && !isFinishing) {
+            declareExpand("onResume")
+        }
     }
 
     override fun onStop() {
@@ -225,6 +252,7 @@ class PipActivity : Activity(), TextureView.SurfaceTextureListener {
     private fun handleClose() {
         if (closedNotified) return
         closedNotified = true
+        awaitingExitClassification = false
         android.util.Log.i("PipShellNative", "detected CLOSE")
         // 原生兜底：与「关闭画中画时暂停」一致，即使 Dart 清理失败也保证停止
         if (AndroidHelper.pauseOnPipDismiss) {
