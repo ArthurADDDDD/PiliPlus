@@ -236,6 +236,18 @@ Assert-Equal -Name 'apksigner output: Signer (... (dev release=true) ...) nested
     -Expected $knownFingerprintLower `
     -Actual (ConvertFrom-ApksignerCertOutput $apksignerOutputDevRelease)
 
+$apksignerOutputSchemePrefix = @"
+Verifies
+Verified using v2 scheme (APK Signature Scheme v2): true
+V2 Signer: certificate SHA-256 digest: $knownFingerprintLower
+V3.1 Signer (minSdkVersion=33, maxSdkVersion=100000): certificate SHA-256 digest: $knownFingerprintUpper
+V2 Signer: public key SHA-256 digest: $differentFingerprint
+Source Stamp Signer certificate SHA-256 digest: $differentFingerprint
+"@
+Assert-Equal -Name 'apksigner output: scheme-prefixed certificate lines deduplicate the same certificate' `
+    -Expected $knownFingerprintLower `
+    -Actual (ConvertFrom-ApksignerCertOutput $apksignerOutputSchemePrefix)
+
 Assert-Equal -Name 'apksigner output: uppercase "SIGNER"/"SHA-256" is matched case-insensitively' `
     -Expected $knownFingerprintLower `
     -Actual (ConvertFrom-ApksignerCertOutput "SIGNER #1 CERTIFICATE SHA-256 DIGEST: $knownFingerprintUpper")

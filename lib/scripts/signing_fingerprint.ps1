@@ -94,12 +94,12 @@ function ConvertFrom-KeytoolCertOutput {
 # it may instead print one block per rotation range, e.g.:
 #   Signer (minSdkVersion=24, maxSdkVersion=32) certificate SHA-256 digest: ...
 #   Signer (minSdkVersion=33 (dev release=true), maxSdkVersion=100000) certificate SHA-256 digest: ...
-# so this must match any "Signer ... certificate SHA-256 digest:" line, not
-# only a literal "Signer #1" prefix. It must NOT match sibling lines such as
+# Newer tools also label schemes explicitly, e.g.:
+#   V2 Signer: certificate SHA-256 digest: ...
+# Match signer lines with or without a scheme prefix. Exclude sibling lines such as
 # "Signer #1 public key SHA-256 digest: ..." (different digest kind) or
 # "Source Stamp Signer certificate SHA-256 digest: ..." (a different,
-# unrelated signer -- that line does not start with "Signer", so anchoring
-# each candidate at the start of the (trimmed) line already excludes it).
+# unrelated signer that has its own prefix).
 #
 # Handles both CRLF and LF line endings, case-insensitive "Signer"/"SHA-256"
 # spelling, leading/trailing whitespace, and a fingerprint value that has
@@ -125,7 +125,7 @@ function ConvertFrom-ApksignerCertOutput {
     }
 
     $lines = $ApksignerOutput -split '\r?\n'
-    $signerLineRegex = [regex]'(?i)^Signer\b.*?certificate\s+SHA-256\s+digest:\s*(.*)$'
+    $signerLineRegex = [regex]'(?i)^(?:V\d+(?:\.\d+)?\s+)?Signer\b.*?certificate\s+SHA-256\s+digest:\s*(.*)$'
     $hexOnlyRegex = [regex]'^[0-9A-Fa-f]+$'
     $fingerprints = [System.Collections.Generic.List[string]]::new()
 

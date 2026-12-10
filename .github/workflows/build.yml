@@ -97,6 +97,10 @@ jobs:
               shell: pwsh
               run: lib/scripts/patch.ps1 android
 
+            - name: 校验签名指纹解析
+              shell: pwsh
+              run: lib/scripts/signing_fingerprint.tests.ps1
+
             # ---------------------------------------------------------------
             # 正式发布 preflight：任何一项失败都必须让 workflow 失败，
             # 不得静默回退到测试签名，也不得继续创建 Release。
