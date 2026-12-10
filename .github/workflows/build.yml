@@ -1,14 +1,14 @@
 name: Build
 
 on:
-    pull_request:
-        types:
-            - opened
-            - synchronize
-            - reopened
-            - ready_for_review
-        paths-ignore:
-            - "**.md"
+    # pull_request:
+    #     types:
+    #         - opened
+    #         - synchronize
+    #         - reopened
+    #         - ready_for_review
+    #     paths-ignore:
+    #         - "**.md"
     workflow_dispatch:
         inputs:
             build_android:
@@ -46,6 +46,12 @@ on:
                 required: false
                 default: ""
                 type: string
+
+            draft_release:
+                description: "将正式签名的 APK 保存为 GitHub Release 草稿"
+                required: false
+                default: false
+                type: boolean
 
 jobs:
     android:
@@ -206,15 +212,15 @@ jobs:
             # universal APK。
             - name: Flutter Build - 正式 Release Apk
               if: ${{ env.IS_RELEASE == 'true' }}
-              run: flutter build apk --release --split-per-abi --target-platform android-arm64 --dart-define-from-file=pili_release.json --pub
+              run: flutter build apk --release --split-per-abi --target-platform android-arm64 --dart-define-from-file=pili_release.json --no-pub
 
             - name: Flutter Build - workflow_dispatch 测试 Apk（tag 留空）
               if: ${{ env.IS_RELEASE != 'true' && github.event_name == 'workflow_dispatch' }}
-              run: flutter build apk --release --split-per-abi --target-platform android-arm64 --android-project-arg dev=1 --dart-define-from-file=pili_release.json --pub
+              run: flutter build apk --release --split-per-abi --target-platform android-arm64 --android-project-arg dev=1 --dart-define-from-file=pili_release.json --no-pub
 
             - name: Flutter Build - PR 编译验证 Apk
               if: ${{ github.event_name == 'pull_request' }}
-              run: flutter build apk --release --split-per-abi --target-platform android-arm64 --android-project-arg dev=1 --pub
+              run: flutter build apk --release --split-per-abi --target-platform android-arm64 --android-project-arg dev=1 --no-pub
 
             - name: Rename
               run: |
@@ -327,7 +333,7 @@ jobs:
                     echo "| versionCode | \`${{ env.versionCode }}\` |"
                     echo "| release tag input | \`$RELEASE_TAG\` |"
                     echo "| signing | \`$( [ "${{ env.IS_RELEASE }}" = "true" ] && echo "release keystore" || echo "dev/debug" )\` |"
-                    echo "| formal release created | \`${{ env.IS_RELEASE }}\` |"
+                    echo "| signed release build | \`${{ env.IS_RELEASE }}\` |"
                     if [ "${{ env.IS_RELEASE }}" = "true" ]; then
                       match="unknown"
                       if [ -n "${{ env.expectedCertSha256 }}" ] && [ "${{ env.expectedCertSha256 }}" = "${{ env.keystoreCertSha256 }}" ] && [ "${{ env.expectedCertSha256 }}" = "${{ env.apkCertSha256 }}" ]; then
@@ -361,7 +367,7 @@ jobs:
                   name: ${{ github.event.inputs.tag }}
                   target_commitish: ${{ github.sha }}
                   generate_release_notes: true
-                  draft: false
+                  draft: ${{ inputs.draft_release }}
                   prerelease: false
                   fail_on_unmatched_files: true
                   files: |

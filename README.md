@@ -2,7 +2,7 @@
 
 面向个人使用的 PiliPlus fork，主要在 Pixel 10 Pro / Android 17（API 37）/ Tensor 平台上做发热耗电优化、系统原生画中画、以及一些播放交互的打磨。保留 Bilibili 的完整日常体验，不做大规模阉割，SponsorBlock / 空降助手继续可用。
 
-- **基于**：上游 [PiliPlus](https://github.com/bggRGjQaUbCoE/PiliPlus) `v2.0.9+1`（commit `90eee40f9` “flutter 3.44.5”）。
+- **基于**：上游 [PiliPlus](https://github.com/bggRGjQaUbCoE/PiliPlus) `v2.2.1`（commit `217fb54f5`）。
 - **上游原版 README** 已归档到 [docs/archive/README.upstream.md](docs/archive/README.upstream.md)。
 - **详细逐轮改动**见 [UPDATE.md](UPDATE.md)，待办与限制见 [TODO.md](TODO.md)。
 

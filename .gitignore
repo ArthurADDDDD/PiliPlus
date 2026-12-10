@@ -156,6 +156,7 @@ dist
 # genuine tests (e.g. test/utils/update/) can be tracked; /test* above still
 # catches other stray root-level test scratch files/dirs.
 !/test/
+!/test/**
 
 # Local temporary toolchains/caches used for this fork.
 # The actual current install path is outside this repo: D:\CodexTemp

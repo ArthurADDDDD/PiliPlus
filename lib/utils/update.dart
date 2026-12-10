@@ -12,8 +12,8 @@ import 'package:PiliPlus/utils/update/release_update_logic.dart';
 import 'package:device_info_plus/device_info_plus.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart' show kDebugMode;
-import 'package:flutter/material.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
+import 'package:material_ui/material_ui.dart';
 
 abstract final class Update {
   // 检查更新：只看本 fork（Constants.githubOwner/githubRepo）的最新正式 Release，

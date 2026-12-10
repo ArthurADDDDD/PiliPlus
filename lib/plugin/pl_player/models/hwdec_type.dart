@@ -1,4 +1,8 @@
 // mpv --hwdec=help
+import 'dart:io' show Platform;
+
+import 'package:flutter/foundation.dart' show kDebugMode;
+
 enum HwDecType {
   no('no', '启用软解'),
   auto('auto', '启用任意可用解码器'),
@@ -45,8 +49,9 @@ enum HwDecType {
   // mediacodec-copy routes frames through mpv's own GPU pipeline, avoiding
   // that surface freeze at a small power cost. Users can still pick direct
   // mediacodec in settings.
-  static final String androidDefault = [
-    HwDecType.mediacodecCopy.hwdec,
-    HwDecType.autoSafe.hwdec,
-  ].join(',');
+  static final String kHwdec = Platform.isAndroid
+      ? kDebugMode
+            ? autoSafe.hwdec
+            : [mediacodecCopy.hwdec, autoSafe.hwdec].join(',')
+      : auto.hwdec;
 }

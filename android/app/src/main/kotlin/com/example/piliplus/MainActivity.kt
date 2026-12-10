@@ -1,6 +1,5 @@
 package com.example.piliplus
 
-import android.content.Intent
 import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
@@ -127,11 +126,6 @@ class MainActivity : AudioServiceActivity() {
         }
         attrs.preferredRefreshRate = 60f
         window.attributes = attrs
-    }
-
-    override fun onDestroy() {
-        stopService(Intent(this, com.ryanheise.audioservice.AudioService::class.java))
-        super.onDestroy()
     }
 
     override fun onUserLeaveHint() {

@@ -136,6 +136,13 @@ class _MiniPlayerWidgetState extends State<_MiniPlayerWidget>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    ctr.addStatusLister(_onPlayerStatusChanged);
+  }
+
+  void _onPlayerStatusChanged(PlayerStatus status) {
+    if (mounted && _showControls) {
+      setState(() {});
+    }
   }
 
   // 页面级播放器不在时，由小窗承接后台暂停策略
@@ -214,6 +221,7 @@ class _MiniPlayerWidgetState extends State<_MiniPlayerWidget>
 
   @override
   void dispose() {
+    ctr.removeStatusLister(_onPlayerStatusChanged);
     WidgetsBinding.instance.removeObserver(this);
     _hideTimer?.cancel();
     super.dispose();
@@ -281,21 +289,19 @@ class _MiniPlayerWidgetState extends State<_MiniPlayerWidget>
             ),
           ),
           Center(
-            child: Obx(
-              () => _controlButton(
-                icon: ctr.playerStatus.value.isPlaying
-                    ? Icons.pause_rounded
-                    : Icons.play_arrow_rounded,
-                size: 36,
-                onTap: () {
-                  if (ctr.playerStatus.isPlaying) {
-                    ctr.pause();
-                  } else {
-                    ctr.play();
-                  }
-                  _toggleControls(true);
-                },
-              ),
+            child: _controlButton(
+              icon: ctr.playerStatus.isPlaying
+                  ? Icons.pause_rounded
+                  : Icons.play_arrow_rounded,
+              size: 36,
+              onTap: () {
+                if (ctr.playerStatus.isPlaying) {
+                  ctr.pause();
+                } else {
+                  ctr.play();
+                }
+                _toggleControls(true);
+              },
             ),
           ),
         ],
