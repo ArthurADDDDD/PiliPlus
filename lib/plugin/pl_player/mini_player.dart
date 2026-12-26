@@ -245,7 +245,6 @@ class _MiniPlayerWidgetState extends State<_MiniPlayerWidget>
         isPipMode: true,
         isFullScreen: false,
         isFileSource: ctr.isFileSource,
-        size: size,
       ),
     );
   }
